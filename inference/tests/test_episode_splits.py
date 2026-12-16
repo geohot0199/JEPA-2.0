@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from utils import build_episode_split
+from inference.utils import build_episode_split
 
 
 def test_build_episode_split_is_deterministic_and_partitions_every_episode():
