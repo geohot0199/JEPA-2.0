@@ -13,4 +13,10 @@ ENV PATH=/opt/fast-jepa/.venv/bin:$PATH \
     MUJOCO_GL=egl PYOPENGL_PLATFORM=egl NVIDIA_DRIVER_CAPABILITIES=compute,utility,graphics \
     STABLEWM_HOME=/data
 COPY . .
+# Run as a non-root user: the container must not grant root to whatever code
+# or checkpoints are executed inside it.
+RUN useradd --create-home --shell /bin/bash jepa \
+    && mkdir -p /data \
+    && chown -R jepa:jepa /opt/fast-jepa /data
+USER jepa
 CMD ["bash"]

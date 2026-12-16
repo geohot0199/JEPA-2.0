@@ -11,6 +11,9 @@ def sha(path):
 def main():
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('--output',type=Path,default=R/'.wheelhouse');p.add_argument('--dry-run',action='store_true');a=p.parse_args()
     pins=dict(line.split('==',1) for line in (R/'requirements-blackwell.lock').read_text().splitlines() if '==' in line)
+    missing=[name for name in NAMES if name not in pins]
+    if missing:
+        raise RuntimeError(f'requirements-blackwell.lock is missing pinned versions for: {", ".join(missing)}')
     if a.dry_run:
         print(json.dumps({name:pins[name] for name in NAMES},indent=2));return
     a.output.mkdir(parents=True,exist_ok=True)
@@ -19,6 +22,8 @@ def main():
         wheels=[x for x in metadata['urls'] if '-py3-none-' in x['filename'] and x['filename'].endswith('x86_64.whl')]
         if len(wheels)!=1:raise RuntimeError(f'Expected one Linux x86_64 wheel for {name}, found {len(wheels)}')
         item=wheels[0];dest=a.output/item['filename'];expected=item['digests']['sha256']
+        if not str(item['url']).startswith('https://'):
+            raise RuntimeError(f'Non-HTTPS wheel URL for {name}; refusing to download')
         if dest.exists():
             if sha(dest)!=expected:raise RuntimeError(f'Wrong cached wheel hash: {dest.name}')
         else:

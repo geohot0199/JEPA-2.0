@@ -158,7 +158,18 @@ def paired_intent_action_loss(model, embeddings, previous_actions, target_action
     loss = result.pop("action_loss")
     result = {key: value.detach() for key, value in result.items()}
     result["intent_loss"] = loss
-    result["intent_mae"] = (float(cfg.loss.intent.local_weight) * result["local_mae"] + float(cfg.loss.intent.goal_weight) * result["goal_mae"]) / (float(cfg.loss.intent.local_weight) + float(cfg.loss.intent.goal_weight))
+    local_weight = float(cfg.loss.intent.local_weight)
+    goal_weight = float(cfg.loss.intent.goal_weight)
+    weight_sum = local_weight + goal_weight
+    if weight_sum > 0:
+        result["intent_mae"] = (
+            local_weight * result["local_mae"] + goal_weight * result["goal_mae"]
+        ) / weight_sum
+    else:
+        # Both intent weights are zero (allowed by validate_training_config);
+        # the intent term contributes nothing, so report a zero MAE instead
+        # of dividing by zero.
+        result["intent_mae"] = result["local_mae"] * 0.0
     return result
 
 
@@ -318,7 +329,11 @@ def build_model(cfg):
 
     model = hydra.utils.instantiate(cfg.model)
     if cfg.init_weights_path:
-        state = torch.load(cfg.init_weights_path, map_location="cpu")
+        # weights_only=True blocks arbitrary code execution when unpickling a
+        # tampered checkpoint; only plain tensor state_dicts are accepted.
+        state = torch.load(
+            cfg.init_weights_path, map_location="cpu", weights_only=True
+        )
         model.load_state_dict(state, strict=True)
     return model
 

@@ -33,7 +33,8 @@
   <a href="#evaluation">Evaluation</a> &nbsp;&middot;&nbsp;
   <a href="#method">Method</a> &nbsp;&middot;&nbsp;
   <a href="#results">Results</a> &nbsp;&middot;&nbsp;
-  <a href="#dynagoal">DynaGoal</a>
+  <a href="#dynagoal">DynaGoal</a> &nbsp;&middot;&nbsp;
+  <a href="#security-and-vulnerabilities-fixed">Security</a>
 </p>
 
 ---
@@ -378,6 +379,32 @@ bash scripts/evaluate_dynagoal.sh --subset delay \
 
 The full Delay sweep covers four tasks, three training seeds, three evaluation
 windows, and four delay levels: 14,400 episodes in total.
+
+## Security and Vulnerabilities Fixed
+
+This repository imports the [Fast-JEPA](https://github.com/DeepCybo-PhysAI/Fast-JEPA)
+codebase and was audited for bugs, errors, and security vulnerabilities. The issues
+below were found and fixed in this version:
+
+| # | Severity | Location | Vulnerability / bug | Fix |
+|---|----------|----------|---------------------|-----|
+| 1 | Critical | `training/train.py` (`build_model`) | `torch.load()` ran without `weights_only=True`, so a tampered `init_weights_path` checkpoint could execute arbitrary code on load (pickle RCE). | Load with `weights_only=True`; only plain tensor state-dicts are accepted. |
+| 2 | High | `inference/diagnostics.py` (`load`) | The checkpoint-adjacent `config.json` was passed to `hydra.utils.instantiate()` with no validation of nested `_target_` keys, so a crafted config could import and call arbitrary callables (e.g. `os.system`) — remote code execution via a malicious checkpoint. | Every `_target_` is recursively validated against a strict allowlist of Fast-JEPA modules before instantiation; anything else raises `ValueError`. |
+| 3 | High | `Dockerfile` | The container ran all processes as root (no `USER` directive). | A non-root `jepa` user is created, `/opt/fast-jepa` and `/data` are chowned to it, and the image switches to `USER jepa`. |
+| 4 | Medium | `tools/prefetch_cuda.py` | Wheel URLs taken from PyPI metadata were downloaded without an HTTPS scheme check, and a missing version pin in the lock file crashed with an opaque `KeyError`. | Non-`https://` URLs are rejected before download, and a missing pin fails with a clear error message. |
+| 5 | Medium | `inference/eval.py` | Off-by-one in evaluation sampling: `g.choice(len(valid_indices) - 1, ...)` made the last valid start state unreachable and raised `ValueError` when the dataset had exactly `num_eval` valid rows. | Sampling uses the full `len(valid_indices)` pool, with an explicit count check and a clear error message. |
+| 6 | Low | `training/train.py` (`paired_intent_action_loss`) | `intent_mae` divided by `local_weight + goal_weight`, crashing with `ZeroDivisionError` when both weights are 0 (a combination allowed by config validation). | The denominator is guarded; a zero MAE is reported when no intent weight is configured. |
+| 7 | Low | `inference/eval_isolated.py` | `os.environ['PAPER_EVAL_VIDEO_DIR']` raised `KeyError` when the variable was unset (e.g. direct invocation outside `scripts/eval.sh`). | Falls back to a local `videos/` directory. |
+
+Post-fix verification:
+
+- All Python files pass `py_compile` and report no `pyflakes` findings.
+- All shell scripts pass `bash -n` and use `set -euo pipefail` with quoted expansions.
+- No `eval`/`exec` calls, no `shell=True` subprocesses, no unsafe `yaml.load`,
+  no `pickle.loads`, and no hardcoded credentials anywhere in the repository.
+- Dataset archives and wheel downloads are pinned and SHA256-verified end to end
+  (`tools/prepare_data.py`, `tools/prefetch_cuda.py`), and archive extraction is
+  immune to tar path traversal.
 
 ## Acknowledgments
 

@@ -286,8 +286,13 @@ def run(cfg: DictConfig):
         valid_mask = dataset.get_col_data("step_idx") <= max_start_per_row
         valid_indices = np.nonzero(valid_mask)[0]
         print(valid_mask.sum(), "valid starting points found for evaluation.")
+        if len(valid_indices) < cfg.eval.num_eval:
+            raise ValueError(
+                "Not enough valid starting points for evaluation: "
+                f"{len(valid_indices)} < {cfg.eval.num_eval}"
+            )
         random_episode_indices = g.choice(
-            len(valid_indices) - 1, size=cfg.eval.num_eval, replace=False
+            len(valid_indices), size=cfg.eval.num_eval, replace=False
         )
         random_episode_indices = np.sort(valid_indices[random_episode_indices])
         print(random_episode_indices)
